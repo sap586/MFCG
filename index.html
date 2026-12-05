@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Manual Flow Chart Generator</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <main class="flowchart-page">
+        <header>
+            <h1>Manual Flow Chart Generator</h1>
+        </header>
+        <form id="flowchartForm">
+            <label>Flow chart</label>
+            <section class="flowchart-editor" aria-label="Flow chart editor">
+                <div class="flowchart-toolbar">
+                    <button id="addNodeButton" class="add-node-button" type="button" aria-label="Add a flowchart step" aria-expanded="false" aria-controls="nodeTypeMenu" disabled>+</button>
+                    <div id="nodeTypeMenu" class="node-type-menu" role="group" aria-label="Choose a flowchart step type" hidden>
+                        <button type="button" class="node-type-option" data-node-type="process">
+                            <span class="type-preview process-preview" aria-hidden="true"></span>
+                            <span>Process step<small>One output</small></span>
+                        </button>
+                        <button type="button" class="node-type-option" data-node-type="decision">
+                            <span class="type-preview decision-preview" aria-hidden="true"></span>
+                            <span>Decision step<small>Yes / No outputs</small></span>
+                        </button>
+                    </div>
+                    <button id="cancelConnectionButton" class="cancel-connection-button" type="button" hidden>Cancel connection</button>
+                    <p class="canvas-instructions">Drag steps to arrange them; drag empty space to pan; right-click empty space to add a step. Finishing automatically arranges the chart from its connections without changing your step text. The canvas expands as needed. Use the wheel to zoom.</p>
+                    <output id="zoomLevel" class="zoom-level" aria-label="Canvas zoom">100%</output>
+                </div>
+                <div id="flowchartViewport" class="flowchart-viewport" aria-label="Flow chart canvas" tabindex="0">
+                    <div id="flowchartScaleWrapper" class="flowchart-scale-wrapper">
+                        <div id="flowchartCanvas" class="flowchart-canvas">
+                            <svg id="connectionsSvg" class="connections-svg" aria-hidden="true">
+                                <defs>
+                                    <marker id="flowArrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+                                        <path d="M0,0 L10,4 L0,8 Z"></path>
+                                    </marker>
+                                </defs>
+                            </svg>
+                            <div id="flowchartNodes" class="flowchart-nodes" role="group" aria-label="Flowchart steps"></div>
+                            <p id="emptyFlowchart" class="empty-flowchart">Add a process or decision step to begin.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <button id="finishButton" type="button" disabled>Finish / Done</button>
+
+            <label for="pdfName">PDF file name</label>
+            <div class="filename">
+                <input id="pdfName" type="text" placeholder="my-flowchart" required maxlength="84" autocomplete="off">
+                <span>.pdf</span>
+            </div>
+
+            <details>
+                <summary>GitHub access</summary>
+                <label for="githubToken">Personal access token</label>
+                <input id="githubToken" type="password" autocomplete="off" placeholder="Token with Actions read and write access">
+            </details>
+
+            <button id="compileButton" type="submit" disabled>Compile &amp; download PDF</button>
+            <p id="status" role="status" aria-live="polite">Add a process or decision step to begin.</p>
+            <a id="pdfDownloadLink" hidden>Download PDF</a>
+        </form>
+
+    </main>
+    <script src="flowchart.js"></script>
+</body>
+</html>
