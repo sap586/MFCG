@@ -1,4 +1,4 @@
-const repo = 'OWNER/REPOSITORY';
+const repo = 'sap586/MFCG';
 const branch = 'main';
 const workflow = 'build-flowchart.yml';
 const filenamePattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
