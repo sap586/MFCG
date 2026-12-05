@@ -11,9 +11,7 @@ textarea{resize:vertical;min-height:180px}
 textarea:focus,input:focus{outline:2px solid #167569;outline-offset:2px}
 .filename{display:flex;align-items:center;gap:10px;max-width:460px}
 .filename span{white-space:nowrap;color:#485b57}
-details{margin:12px 0;color:#485b57}
-summary{cursor:pointer;width:max-content}
-details label{display:block;margin:14px 0 8px}
+.privacy-note{margin:8px 0 0;color:#485b57;font-size:14px;line-height:1.5}
 button{font:16px Georgia,serif;justify-self:start;background:#14695f;color:white;border:0;border-radius:3px;padding:12px 22px;cursor:pointer}
 button:hover:not(:disabled){background:#0b514a}
 button:disabled{opacity:.55;cursor:wait}

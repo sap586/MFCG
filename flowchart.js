@@ -1,8 +1,4 @@
-const repo = 'sap586/MFCG';
-const branch = 'main';
-const workflow = 'build-flowchart.yml';
 const filenamePattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
-const maxFlowchartBytes = 50000;
 
 const form = document.getElementById('flowchartForm');
 const nodesList = document.getElementById('flowchartNodes');
@@ -17,7 +13,6 @@ const nodeTypeMenu = document.getElementById('nodeTypeMenu');
 const cancelConnectionButton = document.getElementById('cancelConnectionButton');
 const finishButton = document.getElementById('finishButton');
 const filenameField = document.getElementById('pdfName');
-const tokenField = document.getElementById('githubToken');
 const status = document.getElementById('status');
 const compileButton = document.getElementById('compileButton');
 const pdfDownloadLink = document.getElementById('pdfDownloadLink');
@@ -38,22 +33,6 @@ const canvasPadding = 1200;
 
 function setStatus(message) {
     status.textContent = message;
-}
-
-async function githubRequest(url, token, options = {}) {
-    const response = await fetch(url, {
-        ...options,
-        headers: {
-            Accept: 'application/vnd.github+json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            ...options.headers
-        }
-    });
-    if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(error.message || `GitHub request failed (${response.status})`);
-    }
-    return response.status === 204 ? null : response.json();
 }
 
 function initializeFlowchart() {
@@ -583,44 +562,6 @@ function openNodeTypeMenuAt(clientX, clientY) {
     nodeTypeMenu.style.top = `${top}px`;
 }
 
-async function waitForWorkflow(requestId, token) {
-    const runName = `MFCG-${requestId}`;
-    const runsUrl = `https://api.github.com/repos/${repo}/actions/workflows/${workflow}/runs?branch=${encodeURIComponent(branch)}&event=workflow_dispatch&per_page=20`;
-    const deadline = Date.now() + 10 * 60 * 1000;
-
-    while (Date.now() < deadline) {
-        const result = await githubRequest(runsUrl, token);
-        const run = result.workflow_runs.find(candidate => candidate.display_title === runName);
-        if (run?.status === 'completed') {
-            if (run.conclusion !== 'success') {
-                throw new Error(`The PDF build finished with status: ${run.conclusion || 'unknown'}.`);
-            }
-            return;
-        }
-        setStatus(run ? 'Compiling TeX and publishing the PDF...' : 'Waiting for the build to start...');
-        await new Promise(resolve => setTimeout(resolve, 5000));
-    }
-
-    throw new Error('The PDF build did not finish within 10 minutes.');
-}
-
-async function downloadGeneratedPdf(filename, requestId) {
-    const pdfUrl = new URL(
-        `pdfs/${encodeURIComponent(filename)}-${requestId}.pdf`,
-        document.baseURI
-    );
-    const response = await fetch(pdfUrl, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`The published PDF could not be downloaded (${response.status}).`);
-
-    const blob = await response.blob();
-    if (lastPdfObjectUrl) URL.revokeObjectURL(lastPdfObjectUrl);
-    lastPdfObjectUrl = URL.createObjectURL(blob);
-    pdfDownloadLink.href = lastPdfObjectUrl;
-    pdfDownloadLink.download = `${filename}.pdf`;
-    pdfDownloadLink.hidden = false;
-    pdfDownloadLink.click();
-}
-
 addNodeButton.addEventListener('click', () => {
     if (!nodeTypeMenu.hidden) {
         closeNodeTypeMenu();
@@ -720,7 +661,7 @@ finishButton.addEventListener('click', () => {
     locked = true;
     renderNodes();
     updateActions();
-    setStatus('Flow chart arranged and locked. Your step text is unchanged. Compile the PDF when you are ready.');
+    setStatus('Flow chart arranged and locked. Your step text is unchanged. Download the PDF when you are ready.');
 });
 
 form.addEventListener('submit', async event => {
@@ -729,48 +670,27 @@ form.addEventListener('submit', async event => {
         setStatus('Finish the flow chart before compiling it.');
         return;
     }
-    const token = tokenField.value.trim();
     const filename = filenameField.value.trim().replace(/\.pdf$/i, '');
-    if (!token) {
-        setStatus('Enter a GitHub token with Actions read and write access.');
-        tokenField.focus();
-        return;
-    }
     if (!filenamePattern.test(filename)) {
         setStatus('Enter a PDF name using only letters, numbers, hyphens or underscores (up to 80 characters).');
         return;
     }
 
-    const flowchartJson = JSON.stringify(flowchart);
-    if (new TextEncoder().encode(flowchartJson).length > maxFlowchartBytes) {
-        setStatus('This flow chart is too large to send to GitHub Actions. Reduce the text or number of steps.');
-        return;
-    }
-
-    const requestId = crypto.randomUUID().replace(/-/g, '');
     saving = true;
     updateActions();
     try {
         pdfDownloadLink.hidden = true;
-        setStatus('Starting the TeX build...');
-        await githubRequest(`https://api.github.com/repos/${repo}/actions/workflows/${workflow}/dispatches`, token, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                ref: branch,
-                inputs: {
-                    pdf_name: filename,
-                    request_id: requestId,
-                    flowchart_json: flowchartJson
-                }
-            })
-        });
-        await waitForWorkflow(requestId, token);
-        setStatus('Build complete. Downloading your PDF...');
-        await downloadGeneratedPdf(filename, requestId);
-        setStatus('PDF downloaded. If your browser blocked the automatic download, use the link below.');
+        setStatus('Creating the PDF in your browser...');
+        const pdf = await window.MFCGPdfGenerator.createFlowchartPdf(flowchart, nodeElements);
+        if (lastPdfObjectUrl) URL.revokeObjectURL(lastPdfObjectUrl);
+        lastPdfObjectUrl = URL.createObjectURL(pdf);
+        pdfDownloadLink.href = lastPdfObjectUrl;
+        pdfDownloadLink.download = `${filename}.pdf`;
+        pdfDownloadLink.hidden = false;
+        pdfDownloadLink.click();
+        setStatus('PDF created. If your browser blocked the automatic download, use the link below.');
     } catch (error) {
-        setStatus(`Could not complete the PDF build: ${error.message}`);
+        setStatus(`Could not create the PDF: ${error.message}`);
     } finally {
         saving = false;
         updateActions();
