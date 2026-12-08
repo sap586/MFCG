@@ -16,6 +16,8 @@ const filenameField = document.getElementById('pdfName');
 const status = document.getElementById('status');
 const compileButton = document.getElementById('compileButton');
 const pdfDownloadLink = document.getElementById('pdfDownloadLink');
+const sourceCodeField = document.getElementById('sourceCode');
+const convertCodeButton = document.getElementById('convertCodeButton');
 
 let flowchart = { nodes: [], nextId: 1 };
 let loaded = false;
@@ -540,6 +542,7 @@ function updateActions() {
     finishButton.disabled = !loaded;
     finishButton.textContent = locked ? 'Edit flow chart' : 'Finish / Done';
     compileButton.disabled = !loaded || !locked || saving;
+    convertCodeButton.disabled = saving;
 }
 
 function closeNodeTypeMenu() {
@@ -642,6 +645,28 @@ document.addEventListener('keydown', event => {
 
 nodeTypeMenu.querySelectorAll('[data-node-type]').forEach(button => {
     button.addEventListener('click', () => addNode(button.dataset.nodeType));
+});
+
+convertCodeButton.addEventListener('click', () => {
+    try {
+        const converted = window.MFCGCodeConverter.convertCodeToFlowchart(sourceCodeField.value);
+        flowchart = converted;
+        loaded = true;
+        locked = false;
+        if (lastPdfObjectUrl) {
+            URL.revokeObjectURL(lastPdfObjectUrl);
+            lastPdfObjectUrl = null;
+        }
+        pdfDownloadLink.hidden = true;
+        cancelPendingConnection();
+        renderNodes();
+        arrangeFlowchart();
+        renderNodes();
+        updateActions();
+        setStatus(`Converted code into ${flowchart.nodes.length} editable steps. Review the labels and connections, then finish the chart to download it.`);
+    } catch (error) {
+        setStatus(`Could not convert the code: ${error.message}`);
+    }
 });
 
 finishButton.addEventListener('click', () => {

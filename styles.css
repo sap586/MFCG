@@ -4,11 +4,15 @@ body{margin:0;min-height:100vh;background:linear-gradient(135deg,#e9eeee 0%,#f7f
 main{max-width:760px;margin:0 auto;padding:clamp(24px,6vw,72px) 20px}
 header{border-bottom:3px solid #167569;margin-bottom:32px}
 h1{font-size:clamp(28px,4vw,40px);font-weight:normal;margin:0 0 18px}
+h2{font-size:21px;font-weight:normal;margin:0 0 4px}
 form{display:grid;gap:12px}
 label{font-size:16px;font-weight:bold}
 textarea,input{font:16px/1.5 Georgia,serif;color:inherit;background:#fff;border:1px solid #aab8b3;border-radius:3px;padding:12px;width:100%}
 textarea{resize:vertical;min-height:180px}
 textarea:focus,input:focus{outline:2px solid #167569;outline-offset:2px}
+.code-import{display:grid;gap:10px;padding:18px;border:1px solid #aab8b3;border-radius:4px;background:rgba(255,255,255,.72)}
+.code-import textarea{min-height:190px;font:14px/1.45 Consolas,"Courier New",monospace}
+.import-note{margin:0;color:#485b57;font-size:14px;line-height:1.5}
 .filename{display:flex;align-items:center;gap:10px;max-width:460px}
 .filename span{white-space:nowrap;color:#485b57}
 .privacy-note{margin:8px 0 0;color:#485b57;font-size:14px;line-height:1.5}

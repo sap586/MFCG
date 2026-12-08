@@ -1,6 +1,10 @@
 const PDF_POINTS_PER_CSS_PIXEL = 0.75;
 const MAX_CANVAS_PIXELS = 16_000_000;
 const MAX_CANVAS_DIMENSION = 12_000;
+const PDF_TILE_WIDTH = 1123;
+const PDF_TILE_HEIGHT = 1587;
+const PDF_TILE_OVERLAP = 300;
+const MAX_PDF_PAGES = 500;
 
 function bytes(text) {
     return new TextEncoder().encode(text);
@@ -52,6 +56,62 @@ function buildPdfBytes(jpegBytes, imageWidth, imageHeight, pageWidth, pageHeight
         offset += object.length;
     }
 
+    const xrefOffset = offset;
+    const xref = [
+        `xref\n0 ${offsets.length}\n`,
+        '0000000000 65535 f \n',
+        ...offsets.slice(1).map(objectOffset => `${String(objectOffset).padStart(10, '0')} 00000 n \n`)
+    ].join('');
+    chunks.push(bytes(`${xref}trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`));
+    return concatenate(chunks);
+}
+
+function buildPdfBytesForPages(pages) {
+    if (!Array.isArray(pages) || pages.length === 0 || pages.length > MAX_PDF_PAGES) {
+        throw new Error(`The PDF must contain between 1 and ${MAX_PDF_PAGES} pages.`);
+    }
+    for (const page of pages) {
+        if (!(page.jpegBytes instanceof Uint8Array) || page.jpegBytes.length === 0
+            || ![page.imageWidth, page.imageHeight, page.pageWidth, page.pageHeight].every(Number.isFinite)
+            || page.imageWidth < 1 || page.imageHeight < 1 || page.pageWidth <= 0 || page.pageHeight <= 0) {
+            throw new Error('A rendered PDF page has invalid image data or dimensions.');
+        }
+    }
+
+    const pageObjectIds = pages.map((page, index) => 3 + index * 3);
+    const kids = pageObjectIds.map(id => `${id} 0 R`).join(' ');
+    const objects = [
+        bytes('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n'),
+        bytes(`2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>\nendobj\n`)
+    ];
+    pages.forEach((page, index) => {
+        const pageObjectId = pageObjectIds[index];
+        const contentObjectId = pageObjectId + 1;
+        const imageObjectId = pageObjectId + 2;
+        const content = bytes(`q\n${page.pageWidth.toFixed(2)} 0 0 ${page.pageHeight.toFixed(2)} 0 0 cm\n/Im0 Do\nQ`);
+        objects.push(
+            bytes(`${pageObjectId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.pageWidth.toFixed(2)} ${page.pageHeight.toFixed(2)}] /Resources << /XObject << /Im0 ${imageObjectId} 0 R >> >> /Contents ${contentObjectId} 0 R >>\nendobj\n`),
+            concatenate([
+                bytes(`${contentObjectId} 0 obj\n<< /Length ${content.length} >>\nstream\n`),
+                content,
+                bytes('\nendstream\nendobj\n')
+            ]),
+            concatenate([
+                bytes(`${imageObjectId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${page.imageWidth} /Height ${page.imageHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.jpegBytes.length} >>\nstream\n`),
+                page.jpegBytes,
+                bytes('\nendstream\nendobj\n')
+            ])
+        );
+    });
+
+    const chunks = [new Uint8Array([37, 80, 68, 70, 45, 49, 46, 52, 10, 37, 226, 227, 207, 211, 10])];
+    const offsets = [0];
+    let offset = chunks[0].length;
+    for (const object of objects) {
+        offsets.push(offset);
+        chunks.push(object);
+        offset += object.length;
+    }
     const xrefOffset = offset;
     const xref = [
         `xref\n0 ${offsets.length}\n`,
@@ -255,17 +315,53 @@ async function createFlowchartPdf(flowchart, nodeElements) {
     const logicalHeight = maxY - minY + margin * 2;
     const pageWidth = logicalWidth * PDF_POINTS_PER_CSS_PIXEL;
     const pageHeight = logicalHeight * PDF_POINTS_PER_CSS_PIXEL;
-    if (pageWidth > 14_400 || pageHeight > 14_400) {
-        throw new Error('This chart exceeds the maximum PDF page size. Split it into smaller charts.');
-    }
     const scale = Math.min(
         2,
         Math.sqrt(MAX_CANVAS_PIXELS / (logicalWidth * logicalHeight)),
         MAX_CANVAS_DIMENSION / logicalWidth,
         MAX_CANVAS_DIMENSION / logicalHeight
     );
-    if (!Number.isFinite(scale) || scale < 1) {
-        throw new Error('This chart is too large to export at readable resolution. Split it into smaller charts.');
+    if (pageWidth > 14_400 || pageHeight > 14_400 || !Number.isFinite(scale) || scale < 1) {
+        const columnCount = Math.max(1, Math.ceil((logicalWidth - PDF_TILE_OVERLAP) / (PDF_TILE_WIDTH - PDF_TILE_OVERLAP)));
+        const rowCount = Math.max(1, Math.ceil((logicalHeight - PDF_TILE_OVERLAP) / (PDF_TILE_HEIGHT - PDF_TILE_OVERLAP)));
+        const pageCount = columnCount * rowCount;
+        if (pageCount > MAX_PDF_PAGES) {
+            throw new Error(`This chart would require ${pageCount} PDF pages. Split it into smaller charts (maximum ${MAX_PDF_PAGES} pages).`);
+        }
+
+        const tileScale = 1.5;
+        const tileWidth = Math.min(PDF_TILE_WIDTH, logicalWidth);
+        const tileHeight = Math.min(PDF_TILE_HEIGHT, logicalHeight);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(tileWidth * tileScale);
+        canvas.height = Math.ceil(tileHeight * tileScale);
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('This browser does not support PDF generation.');
+
+        const pages = [];
+        for (let row = 0; row < rowCount; row += 1) {
+            for (let column = 0; column < columnCount; column += 1) {
+                const left = column * (PDF_TILE_WIDTH - PDF_TILE_OVERLAP);
+                const top = row * (PDF_TILE_HEIGHT - PDF_TILE_OVERLAP);
+                context.setTransform(1, 0, 0, 1, 0, 0);
+                context.fillStyle = '#fff';
+                context.fillRect(0, 0, canvas.width, canvas.height);
+                context.scale(tileScale, tileScale);
+                context.translate(margin - minX - left, margin - minY - top);
+                drawConnections(context, flowchart, dimensions);
+                drawNodes(context, flowchart, dimensions);
+                const jpeg = new Uint8Array(await (await canvasToJpeg(canvas)).arrayBuffer());
+                pages.push({
+                    jpegBytes: jpeg,
+                    imageWidth: canvas.width,
+                    imageHeight: canvas.height,
+                    pageWidth: tileWidth * PDF_POINTS_PER_CSS_PIXEL,
+                    pageHeight: tileHeight * PDF_POINTS_PER_CSS_PIXEL
+                });
+            }
+        }
+        const pdf = buildPdfBytesForPages(pages);
+        return new Blob([pdf], { type: 'application/pdf' });
     }
 
     const canvas = document.createElement('canvas');
@@ -289,5 +385,5 @@ if (typeof window !== 'undefined') {
     window.MFCGPdfGenerator = { createFlowchartPdf };
 }
 if (typeof module === 'object' && module.exports) {
-    module.exports = { buildPdfBytes, createFlowchartPdf };
+    module.exports = { buildPdfBytes, buildPdfBytesForPages, createFlowchartPdf };
 }

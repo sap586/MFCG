@@ -1,6 +1,12 @@
-# Standalone Manual Flow Chart Generator
+# Standalone Flow Chart Generator
 
-A public, static flow-chart editor. Anyone can create a chart and download its PDF without signing in or providing a token. The PDF is rendered in the visitor's browser; chart data and PDFs are not uploaded or saved by this site.
+A public, static flow-chart editor. Anyone can create a chart manually or convert pasted source code into an editable flow chart, then download its PDF without signing in or providing a token. Conversion and PDF rendering happen in the visitor's browser; source code, chart data, and PDFs are not uploaded or saved by this site.
+
+## Convert code to a flow chart
+
+Paste a function or code block and select **Convert code & replace chart**. The converter recognizes common brace-based control flow: `if`/`else`, `while`, `for`, `do`/`while`, and `switch`/`case`/`default`. It is intended for C, C++, Java, JavaScript, and similar syntax; it does not compile or execute the code, and it does not model language-specific semantics. Generated steps and conditions can be edited and rearranged before finishing and downloading the chart. Conversion replaces the current chart.
+
+The converter runs locally and accepts source up to 1,000,000 characters. It groups straight-line statements into chart steps and limits generated charts to 1,500 steps so they remain usable in the browser. Oversized charts are tiled across multiple PDF pages (up to 500); very large charts may need to be split into functions or smaller sections.
 
 ## Publish on GitHub Pages
 
